@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-ZGfZ/PPZRmX59tXreOsb9l23pPJl/koRxLs4dtH9xiY='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-bYAscoFBgJ/gCP3wQFXc7bd0sfkMZ935kyX9ZU98mEM='; form-action 'none'; base-uri 'none'">
 <title>VEYRIX · Member access</title>
 <style>
 :root{color-scheme:light dark;--paper:#faf8fc;--ink:#2d213d;--sub:#60576e;--rule:#bfb4ce;--accent:#60438a;--error:#95234b;--focus:#7b52ad}
@@ -27,9 +27,9 @@ footer{border-top:1px solid var(--rule);margin-top:2rem;padding-top:1rem;font-si
 <main>
 <header>VEYRIX</header>
 <h1>Member access</h1>
-<p>Connect to the owner’s Tailscale network, then paste the private link you received from the owner.</p>
+<p>Paste the link you received from the owner. Internet sharing (8443) works in your browser. Private sharing (9443) requires Tailscale.</p>
 <label for="address">Private sharing link</label>
-<input id="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="message" placeholder="https://host.network.ts.net:9443">
+<input id="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="message" placeholder="https://host.network.ts.net:8443">
 <div id="message" role="alert"></div>
 <button type="button" id="open">Open VEYRIX</button>
 <noscript>Open the owner’s private link directly in your browser.</noscript>
@@ -40,13 +40,13 @@ footer{border-top:1px solid var(--rule);margin-top:2rem;padding-top:1rem;font-si
 const field = document.getElementById("address");
 const message = document.getElementById("message");
 const label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
-const share = new RegExp("^https://" + label + "\\." + label + "\\.ts\\.net:9443/?$", "i");
+const share = new RegExp("^https://" + label + "\\." + label + "\\.ts\\.net:(?:8443|9443)/?$", "i");
 function openShare() {
   const address = field.value.trim();
   field.value = "";
   if (!share.test(address)) {
     field.setAttribute("aria-invalid", "true");
-    message.textContent = "Paste only the HTTPS link ending in .ts.net:9443 from the owner.";
+    message.textContent = "Paste only the HTTPS link ending in .ts.net:8443 or .ts.net:9443 from the owner.";
     field.focus();
     return;
   }

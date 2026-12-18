@@ -1,0 +1,39 @@
+name: Windows member launcher
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build and test the member launcher
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = 'VEYRIX-Member.exe'
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /out:$exe Member.cs
+          if ($LASTEXITCODE) { throw 'Compile failed' }
+          $check = Start-Process ".\$exe" -ArgumentList '--self-test' -PassThru
+          if (!$check.WaitForExit(30000) -or $check.ExitCode -ne 0) { throw 'Launcher validation failed' }
+          if ((Get-Command Get-MpComputerStatus -ErrorAction SilentlyContinue) -and (Get-MpComputerStatus).AntivirusEnabled) {
+            Start-MpScan -ScanType CustomScan -ScanPath (Resolve-Path $exe).Path
+            if (!(Test-Path $exe) -or (Get-MpThreatDetection | Where-Object { $_.Resources -match 'VEYRIX-Member.exe' })) { throw 'Defender flagged launcher' }
+            Write-Host '::notice::Defender completed without a matching detection.'
+          }
+          $digest = (Get-FileHash $exe -Algorithm SHA256).Hash
+          "$digest  $exe" | Set-Content -Encoding ascii SHA256.txt
+          Write-Host "::notice::SHA256 $digest"
+      - name: Publish verified launcher files
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" --verify-tag --title "VEYRIX Member $env:GITHUB_REF_NAME" --notes "Open the HTTPS link provided by your host. Internet sharing (8443) works without Tailscale on your device. Enter your personal key only on the confirmed host page. The Windows launcher is unsigned. You can also open the link directly in your browser." VEYRIX-Member.exe SHA256.txt
+          if ($LASTEXITCODE) { throw 'Release upload failed' }
