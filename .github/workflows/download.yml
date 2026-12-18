@@ -1,0 +1,37 @@
+name: Verify public Windows download
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/download.yml']
+permissions: {}
+jobs:
+  clean-download:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download anonymously and check the released launcher
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((Get-Command tailscale -ErrorAction SilentlyContinue) -or
+              (Get-Service Tailscale -ErrorAction SilentlyContinue) -or
+              (Test-Path "$env:ProgramFiles\Tailscale")) { throw 'Expected a clean runner without Tailscale' }
+          $exe = Join-Path $env:RUNNER_TEMP 'VEYRIX-Member.exe'
+          Invoke-WebRequest 'https://github.com/j99lian/veyrix-member/releases/latest/download/VEYRIX-Member.exe' -OutFile $exe -TimeoutSec 60
+          # Pin v0.1.1 independently of the release server.
+          $digest = (Get-FileHash $exe -Algorithm SHA256).Hash
+          if ($digest -ne 'a88123591a15b00851236bc4dcfa7d878b025cc36da7eca7fbf16cba0bda1fce') { throw "Unexpected SHA256 $digest" }
+          Write-Host "Anonymous download without Tailscale, SHA256 $digest"
+          $check = Start-Process $exe -ArgumentList '--self-test' -PassThru
+          if (!$check.WaitForExit(30000) -or $check.ExitCode -ne 0) { throw 'Self-test failed' }
+          $app = Start-Process $exe -PassThru
+          try {
+            if (!$app.WaitForInputIdle(15000)) { throw 'Startup timed out' }
+            $app.Refresh()
+            if (!$app.MainWindowHandle -or $app.MainWindowTitle -ne 'VEYRIX Member') { throw 'Launcher window missing' }
+            if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Close failed' }
+            Write-Host 'Self-test, main window and clean shutdown passed'
+          } finally {
+            if (!$app.HasExited) { $app.Kill() }
+          }
