@@ -14,6 +14,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          trap {
+            Write-Host "::error::Line $($_.InvocationInfo.ScriptLineNumber) $($_.Exception.Message)"
+            break
+          }
           if ((Get-Command tailscale -ErrorAction SilentlyContinue) -or
               (Get-Service Tailscale -ErrorAction SilentlyContinue) -or
               (Test-Path "$env:ProgramFiles\Tailscale")) { throw 'Expected a clean runner without Tailscale' }
@@ -27,8 +31,12 @@ jobs:
           if (!$check.WaitForExit(30000) -or $check.ExitCode -ne 0) { throw 'Self-test failed' }
           $app = Start-Process $exe -PassThru
           try {
-            if (!$app.WaitForInputIdle(15000)) { throw 'Startup timed out' }
-            $app.Refresh()
+            $deadline = [DateTime]::UtcNow.AddSeconds(15)
+            do {
+              Start-Sleep -Milliseconds 200
+              $app.Refresh()
+              if ($app.HasExited) { throw 'Premature exit' }
+            } until (($app.MainWindowHandle -and $app.MainWindowTitle -eq 'VEYRIX Member') -or [DateTime]::UtcNow -ge $deadline)
             if (!$app.MainWindowHandle -or $app.MainWindowTitle -ne 'VEYRIX Member') { throw 'Launcher window missing' }
             if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Close failed' }
             Write-Host 'Self-test, main window and clean shutdown passed'
